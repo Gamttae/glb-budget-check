@@ -186,7 +186,7 @@ def _decode_data_uri(uri: str) -> bytes | None:
 def _validate_document(doc: dict) -> None:
     asset = doc.get("asset")
     if not isinstance(asset, dict) or not isinstance(asset.get("version"), str):
-        raise AssetError('glTF JSON has no string asset.version')
+        raise AssetError("glTF JSON has no string asset.version")
     for key in ("meshes", "materials", "textures", "images", "animations", "skins", "nodes"):
         if key in doc and not isinstance(doc[key], list):
             raise AssetError(f'"{key}" must be a list')
@@ -288,8 +288,10 @@ def _read_position_bounds(asset: Asset, accessor: dict, label: str) -> tuple | N
         return None
     view_index = accessor.get("bufferView")
     views = asset.doc.get("bufferViews", [])
-    if not isinstance(view_index, int) or not isinstance(views, list) or not (
-        0 <= view_index < len(views)
+    if (
+        not isinstance(view_index, int)
+        or not isinstance(views, list)
+        or not (0 <= view_index < len(views))
     ):
         asset.warnings.append(f"{label}: POSITION has no usable bufferView, bounds skipped")
         return None
@@ -352,8 +354,10 @@ def _scene_node_indices(doc: dict) -> list[int] | None:
 
 def _mesh_primitive_count(doc: dict, mesh_index: object, context: str) -> int:
     meshes = doc.get("meshes", [])
-    if not isinstance(mesh_index, int) or not isinstance(meshes, list) or not (
-        0 <= mesh_index < len(meshes)
+    if (
+        not isinstance(mesh_index, int)
+        or not isinstance(meshes, list)
+        or not (0 <= mesh_index < len(meshes))
     ):
         raise AssetError(f"{context} references mesh {mesh_index!r}, which does not exist")
     mesh = meshes[mesh_index]
@@ -386,8 +390,10 @@ def _collect_images(asset: Asset) -> list[ImageRef]:
         source = "unresolved"
         if "bufferView" in image:
             view_index = image["bufferView"]
-            if not isinstance(view_index, int) or not isinstance(views, list) or not (
-                0 <= view_index < len(views)
+            if (
+                not isinstance(view_index, int)
+                or not isinstance(views, list)
+                or not (0 <= view_index < len(views))
             ):
                 asset.warnings.append(f"{name}: bufferView {view_index!r} does not exist")
             else:
@@ -434,6 +440,45 @@ def _collect_images(asset: Asset) -> list[ImageRef]:
             )
         )
     return refs
+
+
+def _check_basisu(asset: Asset, refs: list[ImageRef]) -> None:
+    """Follow ``texture.extensions.KHR_texture_basisu.source`` to its KTX2 image.
+
+    Every entry of ``images[]`` is already measured, but the extension is where a glTF
+    texture actually points at a KTX2/Basis file.  Checking it here catches a stale or
+    mistyped source index, and a basisu texture that points at a PNG/JPEG (invalid: the
+    extension is defined for KTX2 only).
+    """
+    textures = asset.doc.get("textures", [])
+    if not isinstance(textures, list):
+        return
+    by_index = {ref.index: ref for ref in refs}
+    for texture_index, texture in enumerate(textures):
+        if not isinstance(texture, dict):
+            continue
+        extensions = texture.get("extensions")
+        if not isinstance(extensions, dict):
+            continue
+        basisu = extensions.get("KHR_texture_basisu")
+        if basisu is None:
+            continue
+        label = f"texture {texture_index}"
+        if not isinstance(basisu, dict):
+            asset.warnings.append(f"{label}: KHR_texture_basisu is not an object")
+            continue
+        source = basisu.get("source")
+        if not isinstance(source, int) or isinstance(source, bool) or source not in by_index:
+            asset.warnings.append(
+                f"{label}: KHR_texture_basisu.source {source!r} does not reference an image"
+            )
+            continue
+        ref = by_index[source]
+        if ref.format != "ktx2":
+            asset.warnings.append(
+                f"{label}: KHR_texture_basisu points to image {source} "
+                f"({ref.format or 'unknown'}), which is not KTX2"
+            )
 
 
 def _total_bytes(asset: Asset) -> int:
@@ -521,12 +566,12 @@ def analyze_asset(path: str | Path) -> AssetStats:
                         bounds = [read[0], read[1]]
                 if bounds:
                     lo, hi = bounds
-                    bbox_min = [
-                        min(a, b) for a, b in zip(bbox_min or lo, lo)
-                    ] if bbox_min else list(lo)
-                    bbox_max = [
-                        max(a, b) for a, b in zip(bbox_max or hi, hi)
-                    ] if bbox_max else list(hi)
+                    bbox_min = (
+                        [min(a, b) for a, b in zip(bbox_min or lo, lo)] if bbox_min else list(lo)
+                    )
+                    bbox_max = (
+                        [max(a, b) for a, b in zip(bbox_max or hi, hi)] if bbox_max else list(hi)
+                    )
             indices_index = primitive.get("indices")
             element_count = position_count
             if indices_index is not None:
@@ -551,6 +596,7 @@ def analyze_asset(path: str | Path) -> AssetStats:
     stats.materials = _count_list(doc, "materials")
     stats.textures = _count_list(doc, "textures")
     stats.images = _collect_images(asset)
+    _check_basisu(asset, stats.images)
     stats.animations = _count_list(doc, "animations")
 
     skins = doc.get("skins", []) if isinstance(doc.get("skins", []), list) else []

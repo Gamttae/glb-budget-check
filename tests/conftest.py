@@ -25,9 +25,7 @@ def make_jpeg(width: int, height: int) -> bytes:
 
 def make_webp_vp8x(width: int, height: int) -> bytes:
     payload = (
-        b"\x00\x00\x00\x00"
-        + (width - 1).to_bytes(3, "little")
-        + (height - 1).to_bytes(3, "little")
+        b"\x00\x00\x00\x00" + (width - 1).to_bytes(3, "little") + (height - 1).to_bytes(3, "little")
     )
     chunk = b"VP8X" + struct.pack("<I", len(payload)) + payload
     return b"RIFF" + struct.pack("<I", 4 + len(chunk)) + b"WEBP" + chunk
@@ -43,6 +41,44 @@ def make_webp_lossless(width: int, height: int) -> bytes:
     payload = b"\x2f" + bytes([b1, b2, b3, b4])
     chunk = b"VP8L" + struct.pack("<I", len(payload)) + payload
     return b"RIFF" + struct.pack("<I", 4 + len(chunk)) + b"WEBP" + chunk
+
+
+KTX2_MAGIC = b"\xabKTX 20\xbb\r\n\x1a\n"
+KTX1_MAGIC = b"\xabKTX 11\xbb\r\n\x1a\n"
+
+
+def make_ktx2(
+    width: int,
+    height: int,
+    *,
+    depth: int = 0,
+    level_count: int = 1,
+    vk_format: int = 37,
+    supercompression: int = 0,
+) -> bytes:
+    """Minimal 80-byte KTX2 header (vkFormat 37 = VK_FORMAT_R8G8B8A8_SRGB)."""
+    header = bytearray(80)
+    header[0:12] = KTX2_MAGIC
+    struct.pack_into("<I", header, 12, vk_format)
+    struct.pack_into("<I", header, 16, 1)
+    struct.pack_into("<I", header, 20, width)
+    struct.pack_into("<I", header, 24, height)
+    struct.pack_into("<I", header, 28, depth)
+    struct.pack_into("<I", header, 32, 0)
+    struct.pack_into("<I", header, 36, 1)
+    struct.pack_into("<I", header, 40, level_count)
+    struct.pack_into("<I", header, 44, supercompression)
+    return bytes(header)
+
+
+def make_ktx1(width: int, height: int) -> bytes:
+    """Minimal 64-byte KTX1 header."""
+    header = bytearray(64)
+    header[0:12] = KTX1_MAGIC
+    struct.pack_into("<I", header, 12, 0x04030201)
+    struct.pack_into("<I", header, 36, width)
+    struct.pack_into("<I", header, 40, height)
+    return bytes(header)
 
 
 def make_webp_lossy(width: int, height: int) -> bytes:
@@ -91,9 +127,7 @@ def geometry_doc(
     offset = len(positions)
     primitive = {"attributes": {"POSITION": 0}, "mode": mode}
     if indices is not None:
-        buffer_views.append(
-            {"buffer": 0, "byteOffset": offset, "byteLength": len(index_bytes)}
-        )
+        buffer_views.append({"buffer": 0, "byteOffset": offset, "byteLength": len(index_bytes)})
         accessors.append(
             {
                 "bufferView": 1,

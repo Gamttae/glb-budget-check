@@ -118,7 +118,7 @@ def test_json_structure():
     violations = evaluate_all([stats()], budget)
     payload = json.loads(render_json([stats()], budget, violations, checked=True))
     assert payload["tool"] == "glb-budget-check"
-    assert payload["version"] == "0.1.0"
+    assert payload["version"] == "0.1.1"
     assert payload["assets"][0]["triangles"] == 8_240
     assert payload["gate"] == {"checked": True, "failed": True}
     assert payload["violations"][0]["metric"] == "triangles"

@@ -1,9 +1,12 @@
-"""Image header sniffing for embedded PNG, JPEG and WebP textures."""
+"""Image header sniffing for embedded PNG, JPEG, WebP, KTX2 and KTX1 textures."""
 
 from __future__ import annotations
 
 import struct
 from dataclasses import dataclass
+
+KTX2_MAGIC = b"\xabKTX 20\xbb\r\n\x1a\n"
+KTX1_MAGIC = b"\xabKTX 11\xbb\r\n\x1a\n"
 
 
 @dataclass
@@ -85,9 +88,29 @@ def _webp(data: bytes) -> ImageInfo | None:
     return None
 
 
+def _ktx2(data: bytes) -> ImageInfo | None:
+    """KTX2 header: identifier at 0, pixelWidth at 20, pixelHeight at 24 (uint32 LE)."""
+    if len(data) < 48 or not data.startswith(KTX2_MAGIC):
+        return None
+    width, height = struct.unpack_from("<II", data, 20)
+    if width == 0 or height == 0:
+        return None
+    return ImageInfo("ktx2", width, height)
+
+
+def _ktx1(data: bytes) -> ImageInfo | None:
+    """KTX1 header: identifier at 0, pixelWidth at 36, pixelHeight at 40 (uint32 LE)."""
+    if len(data) < 44 or not data.startswith(KTX1_MAGIC):
+        return None
+    width, height = struct.unpack_from("<II", data, 36)
+    if width == 0 or height == 0:
+        return None
+    return ImageInfo("ktx1", width, height)
+
+
 def image_info(data: bytes) -> ImageInfo:
-    """Identify PNG/JPEG/WebP and read width/height from the header."""
-    for parser in (_png, _jpeg, _webp):
+    """Identify PNG/JPEG/WebP/KTX and read width/height from the header."""
+    for parser in (_png, _jpeg, _webp, _ktx2, _ktx1):
         info = parser(data)
         if info is not None:
             info.bytes = len(data)

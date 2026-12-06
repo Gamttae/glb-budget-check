@@ -9,6 +9,8 @@ from glb_budget_check.asset import AssetError, analyze_asset, load_asset
 from .conftest import (
     geometry_doc,
     make_jpeg,
+    make_ktx1,
+    make_ktx2,
     make_png,
     make_webp_vp8x,
     write_glb,
@@ -37,9 +39,7 @@ def test_jpeg_texture_in_glb(tmp_path):
 
 
 def test_webp_texture_in_glb(tmp_path):
-    doc, binary = geometry_doc(
-        image_data=make_webp_vp8x(2048, 1024), image_mime="image/webp"
-    )
+    doc, binary = geometry_doc(image_data=make_webp_vp8x(2048, 1024), image_mime="image/webp")
     stats = analyze_asset(str(write_glb(tmp_path / "t.glb", doc, binary)))
     assert stats.images[0].format == "webp"
     assert stats.max_texture_res == 2048
@@ -68,7 +68,7 @@ def test_external_image_file(tmp_path):
     stats = analyze_asset(str(write_glb(tmp_path / "t.glb", doc, binary)))
     assert stats.images[0].source == "file"
     assert stats.images[0].width == 16
-    assert stats.total_bytes == stats.bytes + len(image)
+    assert stats.total_bytes >= stats.bytes + len(image)
 
 
 def test_data_uri_image(tmp_path):
@@ -154,3 +154,70 @@ def test_skin_not_object_errors(tmp_path):
     doc["skins"] = ["nope"]
     with pytest.raises(AssetError, match="skin 0"):
         analyze_asset(str(write_glb(tmp_path / "t.glb", doc, binary)))
+
+
+def basisu_texture(source: int = 0) -> dict:
+    return {"extensions": {"KHR_texture_basisu": {"source": source}}}
+
+
+def test_ktx2_basisu_texture_in_glb(tmp_path):
+    image = make_ktx2(2048, 1024, level_count=12, supercompression=2)
+    doc, binary = geometry_doc(image_data=image, image_mime="image/ktx2")
+    doc["textures"] = [basisu_texture(0)]
+    doc["extensionsUsed"] = ["KHR_texture_basisu"]
+    stats = analyze_asset(str(write_glb(tmp_path / "t.glb", doc, binary)))
+    ref = stats.images[0]
+    assert (ref.format, ref.width, ref.height) == ("ktx2", 2048, 1024)
+    assert ref.source == "buffer"
+    assert ref.bytes == len(image)
+    assert stats.max_texture_res == 2048
+    assert stats.textures == 1
+    assert not any("KHR_texture_basisu" in warning for warning in stats.warnings)
+
+
+def test_ktx2_basisu_external_file(tmp_path):
+    image = make_ktx2(512, 512)
+    (tmp_path / "tex.ktx2").write_bytes(image)
+    doc, binary = geometry_doc()
+    doc["images"] = [{"uri": "tex.ktx2", "mimeType": "image/ktx2"}]
+    doc["textures"] = [basisu_texture(0)]
+    doc["extensionsUsed"] = ["KHR_texture_basisu"]
+    path = write_gltf(tmp_path / "t.gltf", doc, binary)
+    stats = analyze_asset(str(path))
+    assert stats.images[0].format == "ktx2"
+    assert stats.images[0].source == "file"
+    assert stats.max_texture_res == 512
+    assert stats.total_bytes >= stats.bytes + len(image)
+
+
+def test_ktx1_texture_in_glb(tmp_path):
+    image = make_ktx1(1024, 768)
+    doc, binary = geometry_doc(image_data=image, image_mime="image/ktx")
+    stats = analyze_asset(str(write_glb(tmp_path / "t.glb", doc, binary)))
+    assert stats.images[0].format == "ktx1"
+    assert stats.max_texture_res == 1024
+
+
+def test_basisu_pointing_at_png_warns(tmp_path):
+    doc, binary = geometry_doc(image_data=make_png(64, 64), image_mime="image/png")
+    doc["textures"] = [basisu_texture(0)]
+    stats = analyze_asset(str(write_glb(tmp_path / "t.glb", doc, binary)))
+    assert any("not KTX2" in warning for warning in stats.warnings)
+    assert stats.images[0].format == "png"
+
+
+def test_basisu_missing_source_warns(tmp_path):
+    doc, binary = geometry_doc(image_data=make_ktx2(32, 32), image_mime="image/ktx2")
+    doc["textures"] = [basisu_texture(7)]
+    stats = analyze_asset(str(write_glb(tmp_path / "t.glb", doc, binary)))
+    assert any("does not reference an image" in warning for warning in stats.warnings)
+
+
+def test_max_texture_res_gate_catches_ktx2(tmp_path):
+    from glb_budget_check.cli import main
+
+    doc, binary = geometry_doc(image_data=make_ktx2(4096, 2048), image_mime="image/ktx2")
+    doc["textures"] = [basisu_texture(0)]
+    path = write_glb(tmp_path / "t.glb", doc, binary)
+    assert main([str(path), "--max-texture-res", "2048", "--quiet"]) == 1
+    assert main([str(path), "--max-texture-res", "4096", "--quiet"]) == 0

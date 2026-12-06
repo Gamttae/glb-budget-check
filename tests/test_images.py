@@ -5,7 +5,10 @@ import struct
 from glb_budget_check.images import image_info
 
 from .conftest import (
+    KTX2_MAGIC,
     make_jpeg,
+    make_ktx1,
+    make_ktx2,
     make_png,
     make_webp_lossless,
     make_webp_lossy,
@@ -103,3 +106,40 @@ def test_image_info_as_dict():
 def test_png_bytes_counted():
     data = make_png(2, 2)
     assert image_info(data).bytes == len(data)
+
+
+def test_ktx2_dimensions():
+    info = image_info(make_ktx2(2048, 1024))
+    assert (info.format, info.width, info.height) == ("ktx2", 2048, 1024)
+    assert info.bytes == 80
+    assert info.resolution == 2048
+
+
+def test_ktx2_levels_and_supercompression_do_not_confuse_header():
+    info = image_info(make_ktx2(512, 256, level_count=9, supercompression=2))
+    assert (info.format, info.width, info.height) == ("ktx2", 512, 256)
+
+
+def test_ktx2_truncated_header():
+    assert image_info(make_ktx2(64, 64)[:40]).format is None
+
+
+def test_ktx2_zero_width_is_unknown():
+    assert image_info(make_ktx2(0, 64)).format is None
+
+
+def test_ktx1_dimensions():
+    info = image_info(make_ktx1(1024, 512))
+    assert (info.format, info.width, info.height) == ("ktx1", 1024, 512)
+    assert info.resolution == 1024
+
+
+def test_ktx1_truncated_header():
+    assert image_info(make_ktx1(64, 64)[:40]).format is None
+
+
+def test_ktx_magic_selects_header_layout():
+    ktx1_layout = bytearray(make_ktx1(100, 50))
+    ktx1_layout[0:12] = KTX2_MAGIC
+    # As KTX2 the width lives at offset 20 (zero here), so the header is unusable.
+    assert image_info(bytes(ktx1_layout)).format is None

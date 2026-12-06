@@ -18,7 +18,7 @@ def test_basic_run_exits_zero(tmp_path, capsys):
     path = make_glb(tmp_path)
     assert main([str(path)]) == 0
     out = capsys.readouterr().out
-    assert "glb-budget-check 0.1.0" in out
+    assert "glb-budget-check 0.1.1" in out
     assert "hero.glb" in out
 
 
@@ -110,7 +110,7 @@ def test_version(capsys):
     with pytest.raises(SystemExit) as exc:
         main(["--version"])
     assert exc.value.code == 0
-    assert "0.1.0" in capsys.readouterr().out
+    assert "0.1.1" in capsys.readouterr().out
 
 
 def test_invalid_size_argument(tmp_path):
