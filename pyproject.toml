@@ -1,0 +1,50 @@
+[build-system]
+requires = ["setuptools>=61"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "glb-budget-check"
+version = "0.1.0"
+description = "Zero-dependency .glb/.gltf inspector and CI budget gate for game and web3D assets: triangles, draw calls, textures, bones and bytes"
+readme = "README.md"
+requires-python = ">=3.9"
+license = { text = "MIT" }
+authors = [{ name = "Gamttae" }]
+keywords = [
+    "gltf",
+    "glb",
+    "3d",
+    "gamedev",
+    "assets",
+    "budget",
+    "ci",
+    "threejs",
+    "godot",
+    "unity",
+]
+classifiers = [
+    "Programming Language :: Python :: 3",
+    "Programming Language :: Python :: 3 :: Only",
+    "License :: OSI Approved :: MIT License",
+    "Environment :: Console",
+    "Topic :: Games/Entertainment",
+    "Topic :: Multimedia :: Graphics :: 3D Modeling",
+]
+
+[project.scripts]
+glb-budget-check = "glb_budget_check.cli:main"
+
+[tool.setuptools]
+packages = ["glb_budget_check"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+addopts = "-q"
+
+[tool.ruff]
+line-length = 100
+target-version = "py39"
+
+[tool.ruff.lint]
+select = ["E", "F", "W", "I", "B", "UP"]
+ignore = ["UP006", "UP007", "UP035", "UP031", "UP045"]
